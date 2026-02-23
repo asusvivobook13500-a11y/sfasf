@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Manga Hub | Ultimate AI</title>
+    
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/tesseract.js@4/dist/tesseract.min.js"></script>
+    
+    <style>
+        :root {
+            --bg: #06090c;
+            --card: #0f171e;
+            --primary: #00ffaa;
+            --accent: #00d4ff;
+            --text: #f1f5f9;
+            --border: rgba(255, 255, 255, 0.1);
+            --gradient: linear-gradient(135deg, #00ffaa, #00d4ff);
+        }
+
+        body { 
+            font-family: 'Inter', -apple-system, sans-serif; 
+            background: var(--bg); color: var(--text); 
+            margin: 0; overflow-x: hidden;
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+        }
+
+        .page { display: none; min-height: 100vh; flex-direction: column; animation: fadeIn 0.4s ease; }
+        
+        .nav-bar {
+            position: sticky; top: 0; height: 65px;
+            background: rgba(6, 9, 12, 0.85); backdrop-filter: blur(15px);
+            display: flex; align-items: center; padding: 0 20px;
+            border-bottom: 1px solid var(--border); z-index: 1000;
+        }
+
+        .back-btn { 
+            background: var(--card); color: var(--primary); border: 1px solid var(--primary);
+            padding: 8px 16px; border-radius: 12px; font-size: 14px; font-weight: bold; cursor: pointer;
+        }
+
+        .content { padding: 20px; max-width: 550px; margin: 0 auto; width: 100%; box-sizing: border-box; }
+
+        .menu-card { 
+            background: var(--card); padding: 25px; border-radius: 20px;
+            border: 1px solid var(--border); margin-bottom: 15px;
+            display: flex; align-items: center; gap: 15px; cursor: pointer;
+            transition: 0.3s; font-size: 1.1rem;
+        }
+
+        /* OCR & Voice Upload Boxes */
+        .ocr-upload-container { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 20px; }
+        .upload-box {
+            background: var(--card); border: 2px dashed var(--border); border-radius: 20px;
+            padding: 25px 10px; text-align: center; cursor: pointer; transition: 0.3s;
+            display: flex; flex-direction: column; align-items: center; gap: 10px;
+        }
+        .upload-box:active { border-color: var(--primary); background: rgba(0, 255, 170, 0.05); transform: scale(0.95); }
+        .upload-box svg { width: 40px; height: 40px; fill: var(--primary); }
+
+        .upload-zone {
+            border: 2px dashed var(--primary); border-radius: 20px;
+            padding: 30px; text-align: center; background: rgba(0, 255, 170, 0.02); cursor: pointer;
+        }
+
+        /* Visuals */
+        .voice-status-box { height: 80px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; opacity: 0; transition: 0.3s; }
+        .timer { font-family: monospace; font-size: 1.5rem; font-weight: bold; color: #ff4757; }
+        .visualizer { display: flex; align-items: center; gap: 3px; height: 30px; }
+        .bar { width: 4px; background: var(--primary); height: 4px; border-radius: 2px; }
+        
+        .mic-box { position: relative; margin: 30px auto; width: 100px; height: 100px; }
+        .mic-btn {
+            width: 100px; height: 100px; border-radius: 50%; background: var(--gradient);
+            border: none; font-size: 40px; cursor: pointer; position: relative; z-index: 5;
+            transition: 0.2s; touch-action: none;
+        }
+        .mic-btn.active { transform: scale(1.1); box-shadow: 0 0 30px rgba(0, 255, 170, 0.4); }
+
+        /* Word Cards (Xuddi rasm skaneri kabi) */
+        .result-list { margin-top: 25px; }
+        .word-card {
+            background: var(--card); margin-bottom: 12px; padding: 18px; border-radius: 18px;
+            border-left: 4px solid var(--primary); text-align: left;
+            transition: 0.2s; cursor: pointer; animation: slideUp 0.3s ease;
+        }
+        .word-card:active { transform: scale(0.98); }
+        .word-card b { font-size: 1.1rem; color: #fff; display: block; }
+        .word-card span { color: #64748b; font-size: 0.95rem; display: block; margin-top: 6px; }
+        .word-card .translated { color: var(--primary); font-weight: 600; }
+
+        .action-btn { width: 100%; padding: 18px; background: var(--gradient); border: none; border-radius: 15px; font-weight: 800; color: #06090c; margin-top: 20px; cursor: pointer; }
+
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        @keyframes slideUp { from { opacity: 0; transform: translateY(15px); } to { opacity: 1; transform: translateY(0); } }
+    </style>
+</head>
+<body>
+
+    <div id="main-menu" class="page" style="display:flex">
+        <div class="content">
+            <h1 style="text-align:center; margin-bottom: 40px;">MANGA <span style="color:var(--primary)">HUB</span></h1>
+            <div class="menu-card" onclick="showPage('ocr-page')">🖼️ AI Rasm Skaner</div>
+            <div class="menu-card" onclick="showPage('pdf-page')">📂 PDF Generator</div>
+            <div class="menu-card" onclick="showPage('voice-page')">🎙️ Ovozli AI Pro</div>
+        </div>
+    </div>
+
+    <div id="pdf-page" class="page">
+        <div class="nav-bar"><button class="back-btn" onclick="resetAndHome()">← ORQAGA</button></div>
+        <div class="content">
+            <input type="text" id="pdfFileName" class="custom-input" placeholder="Fayl nomi..." style="margin-bottom:15px">
+            <div class="upload-zone" onclick="document.getElementById('pdfInput').click()">
+                <div style="font-size: 30px;">📂</div>
+                <p style="font-weight:bold; color:var(--primary)">Rasmlarni tanlang</p>
+                <input type="file" id="pdfInput" multiple accept="image/*" style="display:none" onchange="handlePdfFiles(this)">
+            </div>
+            <div id="pdfPreviewGrid"></div>
+            <button id="savePdfBtn" onclick="generatePDF()" class="action-btn" style="display:none">PDF SAQLASH</button>
+        </div>
+    </div>
+
+    <div id="ocr-page" class="page">
+        <div class="nav-bar"><button class="back-btn" onclick="resetAndHome()">← ORQAGA</button></div>
+        <div class="content">
+            <div id="ocrControls" class="ocr-upload-container">
+                <div class="upload-box" onclick="document.getElementById('cameraInput').click()">
+                    <svg viewBox="0 0 24 24"><path d="M4,4H7L9,2H15L17,4H20A2,2 0 0,1 22,6V18A2,2 0 0,1 20,20H4A2,2 0 0,1 2,18V6A2,2 0 0,1 4,4M12,7A5,5 0 0,0 7,12A5,5 0 0,0 12,17A5,5 0 0,0 17,12A5,5 0 0,0 12,7M12,9A3,3 0 0,1 15,12A3,3 0 0,1 12,15A3,3 0 0,1 9,12A3,3 0 0,1 12,9Z"/></svg>
+                    <span>KAMERA</span>
+                    <input type="file" id="cameraInput" accept="image/*" capture="environment" onchange="processOCR(this)" style="display:none">
+                </div>
+                <div class="upload-box" onclick="document.getElementById('fileInput').click()">
+                    <svg viewBox="0 0 24 24"><path d="M19,13H13V19H11V13H5V11H11V5H13V11H19V13Z"/></svg>
+                    <span>GALEREYA</span>
+                    <input type="file" id="fileInput" accept="image/*" onchange="processOCR(this)" style="display:none">
+                </div>
+            </div>
+            <img id="imgPreview" style="width:100%; border-radius:15px; display:none; border: 1px solid var(--border);">
+            <div id="ocrLoader" style="display:none; text-align:center; color:var(--primary); padding:20px;">⚡ AI tahlil qilmoqda...</div>
+            <div id="wordList" class="result-list"></div>
+        </div>
+    </div>
+
+    <div id="voice-page" class="page">
+        <div class="nav-bar"><button class="back-btn" onclick="resetAndHome()">← ORQAGA</button></div>
+        <div class="content" style="text-align:center">
+            <div id="vStatusBox" class="voice-status-box">
+                <div class="timer" id="vTimer">00:00</div>
+                <div class="visualizer" id="vVisualizer"></div>
+            </div>
+            <div class="mic-box">
+                <button id="vMic" class="mic-btn">🎤</button>
+            </div>
+            <p id="vHint" style="color:#64748b">Gapirish uchun bosib turing</p>
+            
+            <div id="voiceWordList" class="result-list"></div>
+        </div>
+    </div>
+
+    <script>
+        function showPage(id) {
+            document.querySelectorAll('.page').forEach(p => p.style.display = 'none');
+            document.getElementById(id).style.display = 'flex';
+        }
+
+        function resetAndHome() {
+            pdfFiles = [];
+            document.getElementById('pdfPreviewGrid').innerHTML = "";
+            document.getElementById('wordList').innerHTML = "";
+            document.getElementById('voiceWordList').innerHTML = "";
+            document.getElementById('imgPreview').style.display = "none";
+            document.getElementById('ocrControls').style.display = "grid";
+            document.getElementById('vStatusBox').style.opacity = "0";
+            showPage('main-menu');
+        }
+
+        async function translateWord(text, element) {
+            const span = element.querySelector('span');
+            span.innerText = "⏳ Tarjimada...";
+            try {
+                const res = await fetch(`https://api.mymemory.translated.net/get?q=${encodeURIComponent(text)}&langpair=en|uz`);
+                const json = await res.json();
+                span.innerText = json.responseData.translatedText;
+                span.classList.add('translated');
+            } catch (e) { span.innerText = "Xato!"; }
+        }
+
+        // --- OCR LOGIC ---
+        async function processOCR(input) {
+            const file = input.files[0]; if(!file) return;
+            document.getElementById('ocrControls').style.display = "none";
+            document.getElementById('imgPreview').src = URL.createObjectURL(file);
+            document.getElementById('imgPreview').style.display = 'block';
+            document.getElementById('ocrLoader').style.display = 'block';
+            const { data } = await Tesseract.recognize(file, 'eng');
+            data.words.forEach(w => {
+                if(w.text.length < 2) return;
+                const card = document.createElement('div');
+                card.className = 'word-card';
+                card.innerHTML = `<b>${w.text}</b><span>Tarjima uchun bosing</span>`;
+                card.onclick = () => translateWord(w.text, card);
+                document.getElementById('wordList').appendChild(card);
+            });
+            document.getElementById('ocrLoader').style.display = 'none';
+        }
+
+        // --- PDF LOGIC ---
+        let pdfFiles = [];
+        function handlePdfFiles(input) {
+            pdfFiles = [...pdfFiles, ...Array.from(input.files)];
+            const grid = document.getElementById('pdfPreviewGrid');
+            grid.innerHTML = "";
+            pdfFiles.forEach((f, i) => {
+                const reader = new FileReader();
+                reader.onload = e => {
+                    const div = document.createElement('div');
+                    div.className = 'preview-item';
+                    div.innerHTML = `<img src="${e.target.result}"><button class="remove-btn" onclick="pdfFiles.splice(${i},1);handlePdfFiles({files:[]})">✕</button>`;
+                    grid.appendChild(div);
+                };
+                reader.readAsDataURL(f);
+            });
+            document.getElementById('savePdfBtn').style.display = pdfFiles.length > 0 ? 'block' : 'none';
+        }
+
+        async function generatePDF() {
+            const { jsPDF } = window.jspdf;
+            const doc = new jsPDF();
+            for(let i=0; i<pdfFiles.length; i++){
+                const img = await new Promise(r => { const rd = new FileReader(); rd.onload = e => r(e.target.result); rd.readAsDataURL(pdfFiles[i]); });
+                if(i>0) doc.addPage();
+                doc.addImage(img, 'JPEG', 0, 0, 210, 297);
+            }
+            doc.save((document.getElementById('pdfFileName').value || 'MangaHub') + ".pdf");
+        }
+
+        // --- VOICE PRO LOGIC (Siz so'ragan yangilanish) ---
+        const vMic = document.getElementById('vMic');
+        const vVisualizer = document.getElementById('vVisualizer');
+        for(let i=0; i<15; i++) vVisualizer.innerHTML += `<div class="bar"></div>`;
+        
+        let recognition, timerInt, isRecording = false;
+        let audioCtx, analyser, dataArray, source;
+
+        if('webkitSpeechRecognition' in window || 'SpeechRecognition' in window) {
+            const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+            recognition = new SpeechRec();
+            recognition.lang = 'en-US';
+            recognition.continuous = false; // Tugmani qo'yganda to'xtaydi
+
+            recognition.onresult = (e) => {
+                const fullSentence = e.results[0][0].transcript;
+                const list = document.getElementById('voiceWordList');
+                
+                // Gapni butunicha yuqorida ko'rsatish
+                list.innerHTML = `<p style="color:var(--accent); font-weight:bold; margin-bottom:20px; font-size:1.2rem; border-bottom:1px solid var(--border); padding-bottom:10px;">"${fullSentence}"</p>`;
+                
+                // Gapni so'zlarga ajratib, OCR kabi kartochkalar yaratish
+                fullSentence.split(/\s+/).forEach(word => {
+                    if(word.length < 1) return;
+                    const card = document.createElement('div');
+                    card.className = 'word-card';
+                    card.innerHTML = `<b>${word}</b><span>Tarjima uchun bosing</span>`;
+                    card.onclick = () => translateWord(word, card);
+                    list.appendChild(card);
+                });
+            };
+        }
+
+        async function startRecording(e) {
+            if(e) e.preventDefault();
+            if(isRecording) return;
+            isRecording = true;
+            vMic.classList.add('active');
+            document.getElementById('vStatusBox').style.opacity = "1";
+            document.getElementById('vHint').style.opacity = "0";
+            document.getElementById('voiceWordList').innerHTML = ""; // Oldingisini tozalash
+
+            let s = 0;
+            timerInt = setInterval(() => { s++; let min=Math.floor(s/60).toString().padStart(2,'0'), sec=(s%60).toString().padStart(2,'0'); document.getElementById('vTimer').innerText = `${min}:${sec}`; }, 1000);
+
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                analyser = audioCtx.createAnalyser();
+                source = audioCtx.createMediaStreamSource(stream);
+                source.connect(analyser);
+                analyser.fftSize = 32;
+                dataArray = new Uint8Array(analyser.frequencyBinCount);
+                const draw = () => {
+                    if(!isRecording) return;
+                    analyser.getByteFrequencyData(dataArray);
+                    document.querySelectorAll('.bar').forEach((b, i) => { b.style.height = Math.max(4, dataArray[i]/3) + 'px'; });
+                    requestAnimationFrame(draw);
+                };
+                draw();
+                recognition.start();
+            } catch(err) { stopRecording(); }
+        }
+
+        function stopRecording() {
+            if(!isRecording) return;
+            isRecording = false;
+            vMic.classList.remove('active');
+            document.getElementById('vStatusBox').style.opacity = "0";
+            document.getElementById('vHint').style.opacity = "1";
+            clearInterval(timerInt);
+            document.getElementById('vTimer').innerText = "00:00";
+            if(recognition) recognition.stop();
+            if(audioCtx) audioCtx.close();
+        }
+
+        vMic.addEventListener('mousedown', startRecording);
+        window.addEventListener('mouseup', stopRecording);
+        vMic.addEventListener('touchstart', (e) => { e.preventDefault(); startRecording(); }, {passive: false});
+        vMic.addEventListener('touchend', (e) => { e.preventDefault(); stopRecording(); }, {passive: false});
+    </script>
+</body>
+</html>
